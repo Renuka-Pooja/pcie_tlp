@@ -1,0 +1,19 @@
+# Licensed specs / datasheets -- never commit
+*.pdf
+
+# Build / sim outputs
+build/
+sim/simv*
+sim/csrc/
+sim/*.log
+sim/work/
+sim/transcript
+sim/xcelium.d/
+sim/*.vpd
+sim/*.fsdb
+sim/*.wlf
+sim/*.vdb
+sim/ucli.key
+sim/vc_hdrs.h
+__pycache__/
+.DS_Store
