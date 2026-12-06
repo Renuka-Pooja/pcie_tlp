@@ -14,20 +14,26 @@ The DLL is where PCIe guarantees reliable, in-order delivery over a lossy link. 
 ## Repository layout
 ```
 docs/
-  architecture.md        DUT block diagram, interfaces, TB architecture
-  verification_plan.md   features → checks → coverage → tests (with spec refs)
+  architecture.md          DUT block diagram, interfaces, TB architecture
+  verification_plan.md     features → checks → coverage → tests (with spec refs)
 rtl/
-  pcie_dll_top.sv        DUT (interface defined; implementation from M1)
+  pcie_dll_top.sv          DUT top
+  pcie_dll_ctrl.sv         DLCMSM + Data Link Feature Exchange + FC init
+  pcie_dll_dllp_tx.sv      DLLP serializer (+ CRC16)
+  pcie_dll_dllp_rx.sv      DLLP receive + CRC16 check (Bad DLLP)
+  pcie_dll_pkg.sv          RTL types and CRC (never imported by the TB)
 tb/
-  pkg/pcie_tb_pkg.sv     TB package
-  pkg/pcie_types.svh     enums, DLLP encodings, seq-number math
-  pkg/pcie_crc_ref.svh   reference LCRC / ECRC / DLLP CRC16 (bit-serial)
-  seq_items/             pcie_tlp_item (Ch.2 rules as constraints), pcie_dllp_item
+  if/                      pcie_phy_if (PHY side), pcie_ctrl_if (cfg/status), pcie_tl_if
+  pkg/                     TB package, types, reference CRCs
+  seq_items/               pcie_tlp_item (Ch.2 rules as constraints), pcie_dllp_item
+  agents/lp/               link partner agent: pkt, driver, monitor, sequencer, reactive seqs
+  env/                     env cfg, bring-up reference checker, env
+  sva/pcie_dll_sva.sv      port-level assertions + cover properties (bound to the DUT)
   top/tb_top.sv
-tests/                   UVM tests
+tests/                     base test + M0/M1 tests
 scripts/
-  pcie_crc.py            independent Python golden CRC model + vector generator
-  edaplayground_bundle.sh
+  pcie_crc.py              independent Python golden CRC model + vector generator
+  edaplayground_bundle.sh  builds the EDA Playground upload files
 sim/
   Makefile, filelist.f, vectors/crc_vectors.txt
 ```
@@ -36,17 +42,41 @@ sim/
 
 **Option A: EDA Playground (free, in the browser, full UVM)**
 ```
-./scripts/edaplayground_bundle.sh
+./scripts/edaplayground_bundle.sh                         # clean DUT
+DEFINES="BUG_FC_ORDER" ./scripts/edaplayground_bundle.sh  # DUT with an injected bug
 ```
-This writes 3 files to `build/edaplayground/`: `testbench.sv` (the whole TB, all files inlined), `design.sv` and `crc_vectors.txt`. On edaplayground.com: paste `testbench.sv` into the left pane and `design.sv` into the right pane, add `crc_vectors.txt` with "+", select **UVM 1.2** and **Synopsys VCS**, and set run options to `+UVM_TESTNAME=pcie_m0_codec_test +VECTORS=crc_vectors.txt`.
+This writes 5 files to `build/edaplayground/`. On edaplayground.com: paste `testbench.sv` into the left pane and `design.sv` into the right pane, and add `pcie_tb_pkg.sv`, `pcie_test_pkg.sv` and `crc_vectors.txt` with "+". Select **UVM 1.2** and **Synopsys VCS**, set compile options to `-timescale=1ns/1ps`, and set run options to `+UVM_TESTNAME=<test>`.
 
 **Option B: licensed simulator**
 ```
 cd sim
-make SIM=vcs     TEST=pcie_m0_codec_test SEED=1
-make SIM=xrun    TEST=pcie_m0_codec_test
-make SIM=questa  TEST=pcie_m0_codec_test
+make SIM=vcs     TEST=pcie_link_up_test SEED=1
+make SIM=xrun    TEST=pcie_feature_matrix_test
+make SIM=questa  TEST=pcie_dllp_err_test
+make TEST=pcie_link_up_test DEFINES="BUG_FC_ORDER"
+make regress_m1
 ```
+
+## Tests
+| Test | What it does |
+|---|---|
+| `pcie_m0_codec_test` | No DUT. CRC references vs Python vectors, TLP/DLLP pack/unpack, error detection. Needs `+VECTORS=crc_vectors.txt` |
+| `pcie_link_up_test` | Random DUT/partner config, one bring-up to DL_Active |
+| `pcie_feature_matrix_test` | All 16 combinations of Feature Exchange enable × Scaled FC support on both sides; Link Disable |
+| `pcie_dllp_err_test` | 25% bad DLLP CRCs, 10% Receiver Errors, TX backpressure; Bad DLLP count must match |
+| `pcie_link_flap_test` | LinkUp drops at random points during bring-up, then a clean bring-up |
+
+## Injected DUT bugs (prove the TB catches them)
+Build with `DEFINES="<name>"`. Each one must make at least one test fail.
+
+| Define | Bug | Caught by |
+|---|---|---|
+| `BUG_DLLP_CRC` | wrong CRC16 seed | checker `TX` (DUT DLLP CRC), `BADDLLP`, link never comes up |
+| `BUG_FEATURE_ACK` | Feature Ack always 0 | checker `FEATURE` |
+| `BUG_FC_ORDER` | InitFC order P, Cpl, NP | checker `FCINIT` |
+| `BUG_FI1_EARLY` | FC_INIT2 before Cpl credits recorded | checker `FCINIT` (with `lp_fc_shuffle` or random timing) |
+| `BUG_DLUP_EARLY` | DL_Up reported in FC_INIT1 | checker `DLUP`, `TX` |
+| `BUG_NO_CLEAR` | remote feature info kept across link-down | checker `FEATURE` / `SCALEDFC` (`pcie_feature_matrix_test`) |
 
 **Golden model (Python 3, no dependencies)**
 ```
@@ -58,8 +88,8 @@ cd sim && make vectors                     # regenerate vectors
 | # | Deliverable | Status |
 |---|---|---|
 | M0 | Project setup, TLP/DLLP items, reference CRCs + Python golden model, codec self-test | ✅ passing on VCS X-2025.06 (EDA Playground) |
-| M1 | DUT: DLCMSM, Feature Exchange, FC init. TB: interfaces, PHY link-partner agent, TL agents, env | ⬜ |
-| M2 | DUT TX path: Seq#, LCRC, retry buffer, Ack/Nak processing, REPLAY_TIMER/NUM. Scoreboard + replay tests | ⬜ |
+| M1 | DUT: DLCMSM, Feature Exchange, FC init, DLLP TX/RX. TB: interfaces, link-partner agent + reactive partner model, bring-up checker, SVA, 4 tests, 6 injectable bugs | ✅ written, ⏳ first sim run pending |
+| M2 | DUT TX path: Seq#, LCRC, retry buffer, Ack/Nak processing, REPLAY_TIMER/NUM. TL TX agent, scoreboard + replay tests | ⬜ |
 | M3 | DUT RX path: LCRC/seq checks, duplicate/out-of-seq, Nak scheduling, Ack latency. Error-injection tests | ⬜ |
 | M4 | Flow-control credit gate + UpdateFC, Scaled FC (all scale factors) | ⬜ |
 | M5 | Functional coverage, SVA, bug-injection campaign (`+define+BUG_*`), regression script, coverage report | ⬜ |

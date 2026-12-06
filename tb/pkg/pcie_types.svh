@@ -3,6 +3,20 @@
 // Spec references: PCIe Base Spec 5.0, Chapter 2 and Chapter 3.
 // -----------------------------------------------------------------------------
 
+// ---- DUT parameter values used by tb_top (single source of truth) -----------
+// tb_top passes these to pcie_dll_top; the checker uses them as expected values.
+localparam int unsigned DUT_RESEND_GAP     = 64;
+localparam bit [1:0]    DUT_ADV_HDR_SCALE  = 2'b10;
+localparam bit [1:0]    DUT_ADV_DATA_SCALE = 2'b01;
+localparam bit [7:0]    DUT_ADV_PH   = 8'd32;   localparam bit [11:0] DUT_ADV_PD   = 12'd256;
+localparam bit [7:0]    DUT_ADV_NPH  = 8'd16;   localparam bit [11:0] DUT_ADV_NPD  = 12'd2;
+localparam bit [7:0]    DUT_ADV_CPLH = 8'd0;    localparam bit [11:0] DUT_ADV_CPLD = 12'd0;  // infinite
+
+// DLCMSM state encoding as seen on the dl_state port
+typedef enum bit [1:0] {
+  ST_INACTIVE = 2'd0, ST_FEATURE = 2'd1, ST_INIT = 2'd2, ST_ACTIVE = 2'd3
+} dl_state_e;
+
 // ---- Sequence-number arithmetic (Sec 3.6.2.1 / 3.6.3.1) ----------------------
 localparam int unsigned SEQ_MOD  = 4096;
 localparam int unsigned SEQ_HALF = 2048;
