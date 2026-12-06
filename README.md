@@ -38,7 +38,7 @@ sim/
 ```
 ./scripts/edaplayground_bundle.sh
 ```
-Then on edaplayground.com: paste `testbench.sv` and `design.sv`, add the other files from `build/edaplayground/` with "+", select **UVM 1.2** and **Synopsys VCS**, and set run options to `+UVM_TESTNAME=pcie_m0_codec_test +VECTORS=crc_vectors.txt`.
+This writes 3 files to `build/edaplayground/`: `testbench.sv` (the whole TB, all files inlined), `design.sv` and `crc_vectors.txt`. On edaplayground.com: paste `testbench.sv` into the left pane and `design.sv` into the right pane, add `crc_vectors.txt` with "+", select **UVM 1.2** and **Synopsys VCS**, and set run options to `+UVM_TESTNAME=pcie_m0_codec_test +VECTORS=crc_vectors.txt`.
 
 **Option B: licensed simulator**
 ```
@@ -57,7 +57,7 @@ cd sim && make vectors                     # regenerate vectors
 ## Milestones
 | # | Deliverable | Status |
 |---|---|---|
-| M0 | Project setup, TLP/DLLP items, reference CRCs + Python golden model, codec self-test | ✅ written, ⏳ first sim run pending |
+| M0 | Project setup, TLP/DLLP items, reference CRCs + Python golden model, codec self-test | ✅ passing on VCS X-2025.06 (EDA Playground) |
 | M1 | DUT: DLCMSM, Feature Exchange, FC init. TB: interfaces, PHY link-partner agent, TL agents, env | ⬜ |
 | M2 | DUT TX path: Seq#, LCRC, retry buffer, Ack/Nak processing, REPLAY_TIMER/NUM. Scoreboard + replay tests | ⬜ |
 | M3 | DUT RX path: LCRC/seq checks, duplicate/out-of-seq, Nak scheduling, Ack latency. Error-injection tests | ⬜ |

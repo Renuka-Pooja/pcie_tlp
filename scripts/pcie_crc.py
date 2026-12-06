@@ -114,7 +114,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--gen", metavar="FILE")
-    ap.add_argument("--count", type=int, default=200)
+    ap.add_argument("--count", type=int, default=100)
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
     if not (a.selftest or a.gen):

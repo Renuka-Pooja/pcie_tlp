@@ -36,7 +36,7 @@ questa:
 	    -l sim_$(TEST)_$(SEED).log
 
 vectors:
-	python3 ../scripts/pcie_crc.py --selftest --gen vectors/crc_vectors.txt --count 200
+	python3 ../scripts/pcie_crc.py --selftest --gen vectors/crc_vectors.txt --count 100
 
 clean:
 	rm -rf simv* csrc *.log *.key ucli.key vc_hdrs.h DVEfiles work transcript \

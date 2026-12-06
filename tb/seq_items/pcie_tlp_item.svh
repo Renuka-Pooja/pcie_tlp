@@ -68,6 +68,17 @@ class pcie_tlp_item extends uvm_sequence_item;
 
   // =========================== Constraints ===================================
 
+  // Pick the TLP kind first, evenly, then derive every other field from it.
+  // Without this, the solver's distribution over kind follows the shape of the
+  // whole solution space (and solver internals), and tightly constrained kinds
+  // like IORd/IOWr were almost never generated. Tests can override the weights
+  // with an inline `with {kind == ...;}` or by disabling this block.
+  constraint c_kind_dist {
+    kind dist { [TLP_MRD:TLP_CPLD] := 1 };
+    solve kind before len_dw, addr64, addr, first_be, last_be, tag_mode,
+                      byte_count, cpl_status, msg_route;
+  }
+
   constraint c_len_range { len_dw inside {[1:1024]}; }
 
   constraint c_payload_size {
@@ -75,7 +86,6 @@ class pcie_tlp_item extends uvm_sequence_item;
       payload.size() == len_dw;
     else
       payload.size() == 0;
-    solve kind before len_dw;
   }
 
   // Sec 2.2.2: payload must not exceed Max_Payload_Size.
@@ -223,11 +233,11 @@ class pcie_tlp_item extends uvm_sequence_item;
     return 4 * (hdr_dw() + payload.size() + (td ? 1 : 0));
   endfunction
 
-  function bit [2:0] get_fmt();
+  function bit [2:0] fmt_field();
     return {1'b0, has_data(), is_4dw()};
   endfunction
 
-  function bit [4:0] get_type();
+  function bit [4:0] type_field();
     case (kind)
       TLP_MRD, TLP_MWR:       return 5'b0_0000;
       TLP_IORD, TLP_IOWR:     return 5'b0_0010;
@@ -250,7 +260,7 @@ class pcie_tlp_item extends uvm_sequence_item;
     bc_field  = byte_count[11:0];                                        // 4096 -> 0
 
     // DW0 (Fig 2-5)
-    b.push_back({get_fmt(), get_type()});
+    b.push_back({fmt_field(), type_field()});
     b.push_back({tag[9], tc, tag[8], attr[2], 1'b0 /*LN*/, 1'b0 /*TH*/});
     b.push_back({td, ep, attr[1:0], 2'b00 /*AT*/, len_field[9:8]});
     b.push_back(len_field[7:0]);
