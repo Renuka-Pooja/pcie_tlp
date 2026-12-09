@@ -62,6 +62,8 @@ class pcie_dll_checker extends uvm_component;
   // DUT transmit ordering
   int              tx_phase;                // 1 Feature, 2 FC_INIT1, 3 FC_INIT2
   int unsigned     tx_next_cls;
+  longint unsigned tx_epoch;                // DL_Init entry cycle of the last checked InitFC
+  longint unsigned init_entry_q[$];         // recent DL_Init entry cycles
 
   // ---------------- Statistics ----------------
   int unsigned exp_bad_dllp, act_bad_dllp;
@@ -217,6 +219,12 @@ class pcie_dll_checker extends uvm_component;
       if (p == ST_INACTIVE) begin m_rmt_valid = 0; m_rmt_sup = 0; end   // cleared in Inactive
       if (s == ST_FEATURE) feat_exit = 0;
       if (s == ST_INIT) begin fi1_rec = 0; fi1 = 0; fi2 = 0; end
+      // Remember when each DL_Init period started; check_tx uses it to restart
+      // the P, NP, Cpl order (see init_epoch()).
+      if (s == ST_INIT && p != ST_INIT) begin
+        init_entry_q.push_back(c);
+        if (init_entry_q.size() > 32) void'(init_entry_q.pop_front());
+      end
       if (s == ST_ACTIVE) begin
         n_active++;
         if (scaled_expected()) n_scaled_active++; else n_scaled_inactive++;
@@ -279,6 +287,13 @@ class pcie_dll_checker extends uvm_component;
     while (tx_q.size() > 0) check_tx(tx_q.pop_front());
   endfunction
 
+  // Entry cycle of the DL_Init period that contains cycle a
+  function longint unsigned init_epoch(longint unsigned a);
+    for (int i = init_entry_q.size() - 1; i >= 0; i--)
+      if (init_entry_q[i] <= a) return init_entry_q[i];
+    return 0;
+  endfunction
+
   function void check_tx(pcie_lp_pkt p);
     pcie_dllp_item   d;
     string           msg;
@@ -324,8 +339,15 @@ class pcie_dll_checker extends uvm_component;
         if (!(s == ST_INIT && u == (phase == 3)))
           `uvm_error("TX", $sformatf("%s sent in %s/dl_up=%0b", d.kind.name(), s.name(), u))
         if (d.vc != 0) `uvm_error("FCINIT", $sformatf("%s for VC%0d", d.kind.name(), d.vc))
-        // Order within a set: P, NP, Cpl (Sec 3.4.1)
-        if (phase != tx_phase) tx_next_cls = 0;
+        // Order within a set: P, NP, Cpl (Sec 3.4.1). A new set starts on every
+        // FC_INIT1 -> FC_INIT2 change and every new DL_Init period. Cutting a
+        // set short is legal: Sec 3.4.1 exits FC_INIT1/FC_INIT2 on FI1/FI2
+        // alone, so a partial set from the previous period must not carry
+        // over. The period is taken from the DLLP's commit cycle `a`, not from
+        // "now": a DLLP committed in DL_Init can still be on the wire after
+        // the link has dropped.
+        if (phase != tx_phase || init_epoch(a) != tx_epoch) tx_next_cls = 0;
+        tx_epoch = init_epoch(a);
         exp_cls = fc_class_e'(tx_next_cls);
         if (d.fc_class != exp_cls)
           `uvm_error("FCINIT", $sformatf("%s-%s sent, expected %s (order must be P, NP, Cpl)",

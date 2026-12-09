@@ -88,7 +88,7 @@ cd sim && make vectors                     # regenerate vectors
 | # | Deliverable | Status |
 |---|---|---|
 | M0 | Project setup, TLP/DLLP items, reference CRCs + Python golden model, codec self-test | ✅ passing on VCS X-2025.06 (EDA Playground) |
-| M1 | DUT: DLCMSM, Feature Exchange, FC init, DLLP TX/RX. TB: interfaces, link-partner agent + reactive partner model, bring-up checker, SVA, 4 tests, 6 injectable bugs | ✅ written, ⏳ first sim run pending |
+| M1 | DUT: DLCMSM, Feature Exchange, FC init, DLLP TX/RX. TB: interfaces, link-partner agent + reactive partner model, bring-up checker, SVA, 4 tests, 6 injectable bugs | ✅ all tests pass on VCS (EDA Playground) |
 | M2 | DUT TX path: Seq#, LCRC, retry buffer, Ack/Nak processing, REPLAY_TIMER/NUM. TL TX agent, scoreboard + replay tests | ⬜ |
 | M3 | DUT RX path: LCRC/seq checks, duplicate/out-of-seq, Nak scheduling, Ack latency. Error-injection tests | ⬜ |
 | M4 | Flow-control credit gate + UpdateFC, Scaled FC (all scale factors) | ⬜ |
