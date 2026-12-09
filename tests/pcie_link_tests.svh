@@ -28,13 +28,17 @@ class pcie_feature_matrix_test extends pcie_base_test;
     repeat (10) @(posedge cfg.phy_vif.clk);
     cfg.dut_link_disable = 0;
 
-    for (int i = 0; i < 16; i++) begin
+    // 16 feature combinations x {fast, slow} partner. The slow partner makes
+    // the DUT resend its Feature DLLP after recording the partner's, so the
+    // Feature Ack value is actually exercised (a fast partner hides it).
+    for (int i = 0; i < 32; i++) begin
       cfg.dut_feature_en     = i[0];
       cfg.lp_feature_en      = i[1];
       cfg.dut_feature_sup[0] = i[2];
       cfg.lp_feature_sup[0]  = i[3];
+      cfg.lp_feature_gap     = i[4] ? 2 * DUT_RESEND_GAP : 0;
       apply_dut_cfg();
-      `uvm_info("MATRIX", $sformatf("[%0d/16] %s", i + 1, cfg.convert2string()), UVM_LOW)
+      `uvm_info("MATRIX", $sformatf("[%0d/32] %s", i + 1, cfg.convert2string()), UVM_LOW)
       bring_up();
       repeat ($urandom_range(50, 300)) @(posedge cfg.phy_vif.clk);
       link_down();

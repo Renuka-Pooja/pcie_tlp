@@ -94,8 +94,11 @@ class pcie_base_test extends uvm_test;
       @(posedge cfg.phy_vif.clk);
       if (cfg.ctrl_vif.dl_state === s) return;
     end
-    `uvm_error("TIMEOUT", $sformatf("DUT did not reach %s within %0d cycles (now %0d) | %s",
-               s.name(), timeout, cfg.ctrl_vif.dl_state, cfg.convert2string()))
+    begin
+      dl_state_e now = dl_state_e'(cfg.ctrl_vif.dl_state);
+      `uvm_error("TIMEOUT", $sformatf("DUT did not reach %s within %0d cycles (now %s) | %s",
+                 s.name(), timeout, now.name(), cfg.convert2string()))
+    end
   endtask
 
   // ---------------------------------------------------------------------------

@@ -19,12 +19,12 @@ class pcie_lp_base_seq extends uvm_sequence #(pcie_lp_pkt);
   endtask
 
   // allow_err = 0 forces a clean DLLP regardless of the cfg error knobs
-  task send_dllp(pcie_dllp_item d, bit allow_err = 1);
+  task send_dllp(pcie_dllp_item d, bit allow_err = 1, int unsigned extra_idle = 0);
     pcie_lp_pkt p = pcie_lp_pkt::type_id::create("p");
     if (allow_err) d.corrupt_crc = ($urandom_range(99, 0) < cfg.lp_dllp_crc_err_pct);
     p.is_dllp     = 1;
     p.bytes       = d.to_bytes();
-    p.idle_before = $urandom_range(cfg.lp_gap_max, cfg.lp_gap_min);
+    p.idle_before = $urandom_range(cfg.lp_gap_max, cfg.lp_gap_min) + extra_idle;
     if (allow_err && $urandom_range(99, 0) < cfg.lp_rx_err_pct) begin
       p.rx_err  = 1;
       p.err_pos = $urandom_range(5, 0);
@@ -59,6 +59,7 @@ class pcie_lp_link_up_seq extends pcie_lp_base_seq;
   int unsigned idx;                 // position in the current InitFC set
   fc_class_e   set_order[3];
   int unsigned post_active_sets = 4;
+  int unsigned n_feat_sent;         // Feature DLLPs sent in this bring-up
 
   function new(string name = "pcie_lp_link_up_seq");
     super.new(name);
@@ -143,12 +144,17 @@ class pcie_lp_link_up_seq extends pcie_lp_base_seq;
 
   task send_next();
     pcie_dllp_item d;
+    int unsigned   extra = 0;
     case (st)
       LP_FEATURE: begin
         d = pcie_dllp_item::type_id::create("d");
         d.kind        = DLLP_DL_FEATURE;
         d.feature_ack = rmt_valid;
         d.feature_sup = cfg.lp_feature_sup;
+        // Slow partner: the first Feature DLLP (Ack=0) goes out at once, the
+        // rest wait lp_feature_gap. The DUT then has to resend its own Feature
+        // DLLP, now with Ack=1, before the partner's Ack lets it leave.
+        if (n_feat_sent++ > 0) extra = cfg.lp_feature_gap;
       end
       LP_INIT1, LP_INIT2: begin
         d = make_fc(st == LP_INIT1 ? DLLP_INITFC1 : DLLP_INITFC2, set_order[idx]);
@@ -156,6 +162,6 @@ class pcie_lp_link_up_seq extends pcie_lp_base_seq;
       end
       default: return;
     endcase
-    send_dllp(d);
+    send_dllp(d, 1, extra);
   endtask
 endclass

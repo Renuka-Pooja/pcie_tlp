@@ -68,6 +68,7 @@ class pcie_dll_checker extends uvm_component;
   // ---------------- Statistics ----------------
   int unsigned exp_bad_dllp, act_bad_dllp;
   int unsigned n_dut_dllp, n_lp_dllp, n_transitions, n_active;
+  int unsigned n_dut_feat_ack;            // DUT Feature DLLPs sent with Ack=1
   int unsigned n_scaled_active, n_scaled_inactive;
 
   function new(string name, uvm_component parent);
@@ -324,6 +325,7 @@ class pcie_dll_checker extends uvm_component;
     case (d.kind)
       DLLP_DL_FEATURE: begin
         phase = 1;
+        if (d.feature_ack) n_dut_feat_ack++;
         if (s != ST_FEATURE)
           `uvm_error("TX", $sformatf("Feature DLLP sent in %s", s.name()))
         if (d.feature_sup != cfg.dut_feature_sup)
@@ -386,8 +388,8 @@ class pcie_dll_checker extends uvm_component;
 
   function void report_phase(uvm_phase phase);
     `uvm_info("CHK", $sformatf({"summary: %0d link-ups (%0d with Scaled FC, %0d without), ",
-              "%0d state transitions, DLLPs DUT->LP %0d, LP->DUT %0d, Bad DLLP %0d"},
+              "%0d state transitions, DLLPs DUT->LP %0d (Feature Ack=1: %0d), LP->DUT %0d, Bad DLLP %0d"},
               n_active, n_scaled_active, n_scaled_inactive, n_transitions,
-              n_dut_dllp, n_lp_dllp, act_bad_dllp), UVM_LOW)
+              n_dut_dllp, n_dut_feat_ack, n_lp_dllp, act_bad_dllp), UVM_LOW)
   endfunction
 endclass

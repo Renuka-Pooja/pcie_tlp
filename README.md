@@ -62,27 +62,38 @@ make regress_m1
 |---|---|
 | `pcie_m0_codec_test` | No DUT. CRC references vs Python vectors, TLP/DLLP pack/unpack, error detection. Needs `+VECTORS=crc_vectors.txt` |
 | `pcie_link_up_test` | Random DUT/partner config, one bring-up to DL_Active |
-| `pcie_feature_matrix_test` | All 16 combinations of Feature Exchange enable × Scaled FC support on both sides; Link Disable |
+| `pcie_feature_matrix_test` | All 16 combinations of Feature Exchange enable × Scaled FC support on both sides, each with a fast and a slow partner (32 bring-ups); Link Disable |
 | `pcie_dllp_err_test` | 25% bad DLLP CRCs, 10% Receiver Errors, TX backpressure; Bad DLLP count must match |
 | `pcie_link_flap_test` | LinkUp drops at random points during bring-up, then a clean bring-up |
 
 ## Injected DUT bugs (prove the TB catches them)
-Build with `DEFINES="<name>"`. Each one must make at least one test fail.
+Each bug is a compile-time define in the RTL. The TB must report it: the test ends with `*** TEST FAILED ***`, raised by the check listed below. If a test fails because of a different check, the bug was caught by accident. If it passes, the TB has a hole.
 
-| Define | Bug | Caught by |
-|---|---|---|
-| `BUG_DLLP_CRC` | wrong CRC16 seed | checker `TX` (DUT DLLP CRC), `BADDLLP`, link never comes up |
-| `BUG_FEATURE_ACK` | Feature Ack always 0 | checker `FEATURE` |
-| `BUG_FC_ORDER` | InitFC order P, Cpl, NP | checker `FCINIT` |
-| `BUG_FI1_EARLY` | FC_INIT2 before Cpl credits recorded | checker `FCINIT` (with `lp_fc_shuffle` or random timing) |
-| `BUG_DLUP_EARLY` | DL_Up reported in FC_INIT1 | checker `DLUP`, `TX` |
-| `BUG_NO_CLEAR` | remote feature info kept across link-down | checker `FEATURE` / `SCALEDFC` (`pcie_feature_matrix_test`) |
+**Running:** on EDA Playground, add the define to the compile options, e.g. `-timescale=1ns/1ps +define+BUG_FC_ORDER`. Locally, use `make TEST=<test> DEFINES="BUG_FC_ORDER"`. Inject one bug at a time.
 
-**Golden model (Python 3, no dependencies)**
-```
-python3 scripts/pcie_crc.py --selftest    # checks LCRC == Ethernet CRC-32 residue
-cd sim && make vectors                     # regenerate vectors
-```
+| Define | Bug (RTL) | Test run | Expected errors (UVM ID: message) |
+|---|---|---|---|
+| `BUG_DLLP_CRC` | CRC16 seed `FFFE` instead of `FFFF` (`pcie_dll_pkg.sv`). Breaks every DLLP the DUT sends and rejects every DLLP it receives | `pcie_link_up_test` | `TX`: DUT sent an invalid DLLP: DLLP CRC mismatch got 3156 exp e929 (Feature DLLP, Ack=0, Supported=000001h)<br>`TIMEOUT`: DUT did not reach ST_ACTIVE<br>`BADDLLP`: Bad DLLP errors: expected 0, DUT reported N |
+| `BUG_FEATURE_ACK` | Feature Ack always 0 in transmitted Feature DLLPs (`pcie_dll_ctrl.sv`) | `pcie_feature_matrix_test` | `FEATURE`: Feature Ack=0 although remote Feature DLLP was received @N<br>(slow-partner rows with Feature Exchange on both sides) |
+| `BUG_FC_ORDER` | InitFC sets sent as P, Cpl, NP (`pcie_dll_ctrl.sv`) | `pcie_link_up_test` | `FCINIT`: DLLP_INITFC1-FC_CPL sent, expected FC_NP (order must be P, NP, Cpl) |
+| `BUG_FI1_EARLY` | FI1 set from P and NP only, so FC_INIT2 starts before the Cpl credits are recorded (`pcie_dll_ctrl.sv`) | `pcie_link_up_test` | `FCINIT`: FC_INIT1 -> FC_INIT2 before InitFC values recorded for all of P/NP/Cpl (have 011) |
+| `BUG_DLUP_EARLY` | DL_Up reported for all of DL_Init, including FC_INIT1 (`pcie_dll_ctrl.sv`) | `pcie_link_up_test` | `DLUP`: dl_up=1 on entry to DL_Init (FC_INIT1 must report DL_Down)<br>`TX`: DLLP_INITFC1 sent in ST_INIT/dl_up=1 |
+| `BUG_NO_CLEAR` | Remote Feature Supported info not cleared in DL_Inactive, so it survives link-down (`pcie_dll_ctrl.sv`) | `pcie_feature_matrix_test` | `FEATURE`: Feature Ack=1 before any Feature DLLP was received<br>`SCALEDFC`: InitFC scale fields don't match the Scaled FC state, when the partner's support changed between link-ups |
+
+**Which tests can catch each bug:**
+
+| Define | link_up | feature_matrix | dllp_err | link_flap |
+|---|---|---|---|---|
+| `BUG_DLLP_CRC` | ✅ | ✅ | ✅ | ✅ |
+| `BUG_FEATURE_ACK` | ⚠️ needs a slow partner and Feature Exchange on both sides | ✅ | ⚠️ | ⚠️ |
+| `BUG_FC_ORDER` | ✅ | ✅ | ✅ | ✅ |
+| `BUG_FI1_EARLY` | ✅ | ✅ | ✅ | ✅ |
+| `BUG_DLUP_EARLY` | ✅ | ✅ | ✅ | ✅ |
+| `BUG_NO_CLEAR` | ❌ only one bring-up | ✅ | ⚠️ needs Feature Exchange on both sides | ⚠️ |
+
+✅ fails every run · ⚠️ fails only when the random config hits it · ❌ cannot catch it
+
+**Lesson from `BUG_FEATURE_ACK`:** with the first partner model, this bug passed every test. The partner answered back-to-back, so the DUT left DL_Feature before it ever had to resend its Feature DLLP, the only DLLP where Ack=1 is required. The checker was correct, but the stimulus never reached the case. Adding a slow-partner mode (`lp_feature_gap`) closed the hole. The checker summary now reports `Feature Ack=1: N` so you can see the case was exercised.
 
 ## Milestones
 | # | Deliverable | Status |

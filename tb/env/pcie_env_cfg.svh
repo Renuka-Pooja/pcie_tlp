@@ -22,6 +22,11 @@ class pcie_env_cfg extends uvm_object;
   rand bit [7:0]  lp_hdr_fc  [3];       // credits the partner advertises (P/NP/Cpl)
   rand bit [11:0] lp_data_fc [3];
   rand bit        lp_fc_shuffle;        // send InitFC classes in random order (robustness)
+  // Extra idle cycles before every partner Feature DLLP after the first.
+  // 0 = fast partner. A value above DUT_RESEND_GAP + 6 forces the DUT to resend
+  // its Feature DLLP after it has recorded the partner's, which is the only
+  // place a wrong Feature Ack can be seen (Sec 3.3).
+  rand int unsigned lp_feature_gap;
 
   int unsigned    lp_gap_min          = 1;     // idle cycles between partner DLLPs
   int unsigned    lp_gap_max          = 30;
@@ -51,14 +56,18 @@ class pcie_env_cfg extends uvm_object;
 
   constraint c_shuffle { lp_fc_shuffle dist {0 := 3, 1 := 1}; }
 
+  constraint c_feature_gap {
+    lp_feature_gap dist {0 := 1, [DUT_RESEND_GAP + 16 : 3 * DUT_RESEND_GAP] :/ 1};
+  }
+
   function new(string name = "pcie_env_cfg");
     super.new(name);
   endfunction
 
   function string convert2string();
-    return $sformatf("DUT feature_en=%0b sup=%06h | LP feature_en=%0b sup=%06h scale h/d=%0d/%0d shuffle=%0b | errs crc=%0d%% rx=%0d%% tx_ready=%0d%%",
+    return $sformatf("DUT feature_en=%0b sup=%06h | LP feature_en=%0b sup=%06h scale h/d=%0d/%0d shuffle=%0b feat_gap=%0d | errs crc=%0d%% rx=%0d%% tx_ready=%0d%%",
                      dut_feature_en, dut_feature_sup, lp_feature_en, lp_feature_sup,
-                     lp_hdr_scale, lp_data_scale, lp_fc_shuffle,
+                     lp_hdr_scale, lp_data_scale, lp_fc_shuffle, lp_feature_gap,
                      lp_dllp_crc_err_pct, lp_rx_err_pct, lp_tx_ready_pct);
   endfunction
 endclass
